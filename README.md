@@ -8,6 +8,11 @@ POSTs every judge packet to the backend's `/internal/judge/event`.
 Nothing connects to the judge: there is no listen port to open. Scale by
 adding replicas; all replicas share one `judge_judge` row (`JUDGE_NAME`).
 
+Tasks are signed: the backend HMACs each submission request with that row's
+`auth_key` (it finds the row by its own `JUDGE_NAME`), and the agent refuses
+any task that doesn't verify against `JUDGE_KEY`. So the backend's
+`JUDGE_NAME` must name the same row the agents use, or nothing gets graded.
+
 | Env | Default | |
 |---|---|---|
 | `REDIS_ADDR` | — | required; same Redis as the backend |

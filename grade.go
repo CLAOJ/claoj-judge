@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sync/atomic"
@@ -28,8 +31,22 @@ type Agent struct {
 
 // ProcessTask implements asynq.Handler.
 func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
+	// The backend signs each task with the shared judge key (claoj/jobs
+	// signJudgeTask); anything else on the queue is not a grading job.
+	var env struct {
+		Packet json.RawMessage `json:"packet"`
+		Sig    string          `json:"sig"`
+	}
+	if err := json.Unmarshal(t.Payload(), &env); err != nil {
+		return fmt.Errorf("bad judge task payload: %v: %w", err, asynq.SkipRetry)
+	}
+	m := hmac.New(sha256.New, []byte(a.child.key))
+	m.Write(env.Packet)
+	if sig, err := hex.DecodeString(env.Sig); err != nil || !hmac.Equal(sig, m.Sum(nil)) {
+		return fmt.Errorf("judge task signature invalid: %w", asynq.SkipRetry)
+	}
 	var req Packet
-	if err := json.Unmarshal(t.Payload(), &req); err != nil {
+	if err := json.Unmarshal(env.Packet, &req); err != nil {
 		return fmt.Errorf("bad judge task payload: %v: %w", err, asynq.SkipRetry)
 	}
 	retried, _ := asynq.GetRetryCount(ctx)

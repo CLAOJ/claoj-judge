@@ -33,13 +33,22 @@ func (p Packet) SubmissionID() int64 {
 	return 0
 }
 
+// Before the key is checked a peer gets a small frame and a short deadline, so
+// an unauthenticated connection can't pin agent memory.
+const (
+	maxHandshakePacket = 4 << 20
+	handshakeTimeout   = 10 * time.Second
+)
+
 // readPacket reads one frame: 4-byte big-endian length + zlib(JSON).
-func readPacket(r io.Reader) (Packet, error) {
+func readPacket(r io.Reader) (Packet, error) { return readPacketMax(r, maxPacket) }
+
+func readPacketMax(r io.Reader, max uint32) (Packet, error) {
 	var size uint32
 	if err := binary.Read(r, binary.BigEndian, &size); err != nil {
 		return nil, err
 	}
-	if size > maxPacket {
+	if size > max {
 		return nil, fmt.Errorf("packet too large: %d bytes", size)
 	}
 	buf := make([]byte, size)
@@ -130,7 +139,9 @@ func (c *Child) Serve(ln net.Listener) error {
 func (c *Child) handle(conn net.Conn) {
 	defer conn.Close()
 
-	hello, err := readPacket(conn)
+	conn.SetReadDeadline(time.Now().Add(handshakeTimeout))
+	hello, err := readPacketMax(conn, maxHandshakePacket)
+	conn.SetReadDeadline(time.Time{})
 	if err != nil || hello.Name() != "handshake" {
 		log.Printf("child: bad handshake: %v", err)
 		return

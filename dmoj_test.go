@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -109,4 +110,21 @@ func TestChild_NewestConnectionWins(t *testing.T) {
 func TestChild_SendWithoutJudge(t *testing.T) {
 	c := NewChild("secret")
 	assert.ErrorIs(t, c.Send(Packet{"name": "ping"}), errNoChild)
+}
+
+// Before the key is checked a peer may not make the agent buffer a large frame
+// or hold the connection open (audit finding readPacket-unbounded-frame-memory).
+func TestChild_HandshakeFrameIsBounded(t *testing.T) {
+	_, addr := startChild(t, "k")
+	conn, err := net.Dial("tcp", addr)
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = conn.Write([]byte{0x02, 0x00, 0x00, 0x00}) // declares 32 MiB, sends nothing
+	require.NoError(t, err)
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, err = conn.Read(make([]byte, 1))
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		t.Fatal("agent kept waiting on an oversized pre-handshake frame")
+	}
 }
