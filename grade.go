@@ -31,18 +31,26 @@ type Agent struct {
 
 // ProcessTask implements asynq.Handler.
 func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
-	// The backend signs each task with the shared judge key (claoj/jobs
-	// signJudgeTask); anything else on the queue is not a grading job.
+	// The backend signs each task once per judge key (claoj/jobs
+	// signJudgeTask); a task without a signature under our key is not a
+	// grading job.
 	var env struct {
 		Packet json.RawMessage `json:"packet"`
-		Sig    string          `json:"sig"`
+		Sigs   []string        `json:"sigs"`
 	}
 	if err := json.Unmarshal(t.Payload(), &env); err != nil {
 		return fmt.Errorf("bad judge task payload: %v: %w", err, asynq.SkipRetry)
 	}
 	m := hmac.New(sha256.New, []byte(a.child.key))
 	m.Write(env.Packet)
-	if sig, err := hex.DecodeString(env.Sig); err != nil || !hmac.Equal(sig, m.Sum(nil)) {
+	want := m.Sum(nil)
+	signed := false
+	for _, s := range env.Sigs {
+		if sig, err := hex.DecodeString(s); err == nil && hmac.Equal(sig, want) {
+			signed = true
+		}
+	}
+	if !signed {
 		return fmt.Errorf("judge task signature invalid: %w", asynq.SkipRetry)
 	}
 	var req Packet

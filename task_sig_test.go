@@ -23,7 +23,10 @@ func envelope(t *testing.T, key string, p Packet, tamper bool) []byte {
 	if tamper {
 		raw, _ = json.Marshal(Packet{"name": "submission-request", "submission-id": float64(8), "problem-id": "aplusb"})
 	}
-	out, err := json.Marshal(map[string]any{"packet": json.RawMessage(raw), "sig": hex.EncodeToString(m.Sum(nil))})
+	// Another agent's signature rides along; only ours has to match.
+	other := hmac.New(sha256.New, []byte("other-agent"))
+	other.Write(raw)
+	out, err := json.Marshal(map[string]any{"packet": json.RawMessage(raw), "sigs": []string{hex.EncodeToString(other.Sum(nil)), hex.EncodeToString(m.Sum(nil))}})
 	require.NoError(t, err)
 	return out
 }
