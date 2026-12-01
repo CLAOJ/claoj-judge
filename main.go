@@ -62,6 +62,9 @@ func main() {
 	// 2. Spawn tiervnoj; if it dies, die with it so the orchestrator restarts us.
 	cmd := exec.Command(env("TIERVNOJ_ENTRY", "/judge/.docker/entry"), "run",
 		"-p", port, "-c", env("JUDGE_YML", "/problems/judge.yml"), "--no-watchdog",
+		// OBJC: the image has gcc but no gnustep, so it can only fail its
+		// self-test; no language uses it.
+		"--exclude-executors", env("EXCLUDE_EXECUTORS", "OBJC"),
 		"127.0.0.1", name, key)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {

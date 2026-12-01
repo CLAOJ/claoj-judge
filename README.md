@@ -26,6 +26,11 @@ signature that verifies against its `JUDGE_KEY`.
 | `JUDGE_YML` | `/problems/judge.yml` | tiervnoj config |
 | `TIERVNOJ_ENTRY` | `/judge/.docker/entry` | tiervnoj launcher inside the image |
 | `CHILD_PORT` | `9999` | loopback port tiervnoj dials |
+| `EXCLUDE_EXECUTORS` | `OBJC` | tiervnoj executors not to load (comma-separated) |
+
+`tiervnoj/GO.py` replaces the base image's GO executor: compiles share a Go
+build cache with the standard library prebuilt at image build, instead of
+rebuilding it on every submission (10 s → 0.5 s).
 
 Needs `SYS_PTRACE`, the problems folder at `/problems` (read-only), and a stop
 grace period > 25 s. tiervnoj self-tests every executor before connecting, so
