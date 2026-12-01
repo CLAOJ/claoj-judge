@@ -1,4 +1,5 @@
-// Command claoj-judge pulls submissions from the asynq "judge" queue,
+// Command claoj-judge pulls submissions from the asynq queues the backend
+// assigns it (the shared "judge" queue and/or contest queues),
 // grades them on a local tiervnoj (DMOJ) process and POSTs every judge
 // packet to the backend's /internal/judge/event.
 package main
@@ -90,24 +91,21 @@ func main() {
 		return err
 	}
 
-	srv := asynq.NewServer(
-		asynq.RedisClientOpt{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB},
-		asynq.Config{
-			Concurrency:     1, // one tiervnoj grades one submission at a time; scale with replicas
-			Queues:          map[string]int{"judge": 1},
-			ShutdownTimeout: 25 * time.Second, // keep the container stop grace period above this
-			RetryDelayFunc:  func(int, error, *asynq.Task) time.Duration { return time.Second },
-		},
-	)
-	if err := srv.Start(agent); err != nil {
-		log.Fatalf("asynq: %v", err)
+	queuesURL := strings.TrimRight(backendURL, "/") + "/internal/judge/queues"
+	puller := &Puller{
+		Agent: agent,
+		Redis: asynq.RedisClientOpt{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB},
+		Fetch: func() ([]string, error) { return fetchQueues(fwd.Client, queuesURL, name, key) },
+		Every: 30 * time.Second,
 	}
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
-	<-sig
-	agent.stopping.Store(true)
-	srv.Shutdown()
+	stop := make(chan struct{})
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+		<-sig
+		close(stop)
+	}()
+	puller.Run(stop)
 	os.Exit(0)
 }
 

@@ -6,14 +6,15 @@ DMOJ/VNOJ engine: all languages, archives, file_io, checkers, batches), and
 POSTs every judge packet to the backend's `/internal/judge/event`.
 
 Nothing connects to the judge: there is no listen port to open. Scale by
-adding replicas; each replica uses a `judge_judge` row (`JUDGE_NAME`), shared
-or its own.
+adding replicas; each replica uses its own `judge_judge` row (`JUDGE_NAME`).
+
+Which queues it reads comes from the backend (`GET /internal/judge/queues`,
+polled every 30 s): the shared `judge` queue and/or `contest-<id>` queues, set
+on the judge's admin form. A change waits for the current grading to finish.
 
 Tasks are signed: the backend HMACs each submission request once with the
-`auth_key` of every row in its own comma-separated `JUDGE_NAME`, and the agent
-refuses any task with no signature that verifies against its `JUDGE_KEY`. So
-the backend's `JUDGE_NAME` must list every row the agents use, or those agents
-grade nothing.
+`auth_key` of every enabled judge, and the agent refuses any task with no
+signature that verifies against its `JUDGE_KEY`.
 
 | Env | Default | |
 |---|---|---|

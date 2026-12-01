@@ -26,11 +26,14 @@ type Agent struct {
 	child     *Child
 	post      func(Packet) error
 	stopping  atomic.Bool   // set on SIGTERM: asynq re-queues the task, so don't abort it
+	busy      atomic.Bool   // a task is in hand (the Puller waits for idle to switch queues)
 	abortWait time.Duration // how long to wait for tiervnoj to confirm an abort
 }
 
 // ProcessTask implements asynq.Handler.
 func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
+	a.busy.Store(true)
+	defer a.busy.Store(false)
 	// The backend signs each task once per judge key (claoj/jobs
 	// signJudgeTask); a task without a signature under our key is not a
 	// grading job.
