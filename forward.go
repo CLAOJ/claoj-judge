@@ -28,7 +28,7 @@ type Forwarder struct {
 	rtt atomic.Int64 // ns of the last 2xx response; see RTT
 }
 
-// RTT is the round trip of the most recent successful Post — the agent's own
+// RTT is the round trip of the most recent successful Post - the agent's own
 // view of how far the backend is. Zero until the first success.
 func (f *Forwarder) RTT() time.Duration { return time.Duration(f.rtt.Load()) }
 

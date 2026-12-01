@@ -35,7 +35,7 @@ func main() {
 	// 1. Loopback bridge for tiervnoj. The forwarder is wired in before
 	// tiervnoj spawns: every authenticated handshake reports the executor
 	// list as a "judge-runtimes" event, synchronously ahead of Ready(), so
-	// the first report always beats the queue's first task — and every
+	// the first report always beats the queue's first task - and every
 	// reconnect reports it again, which is what keeps the backend's
 	// delete-then-insert honest after a reconnect.
 	fwd := &Forwarder{

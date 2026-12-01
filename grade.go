@@ -65,7 +65,7 @@ func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	// A failed attempt is not necessarily a crash: asynq counts every handler
 	// error and lease expiry, so SIGTERM mid-grade, an errNoChild reconnect
 	// gap and a >5min backend outage all land here too. On the last attempt
-	// the retry budget is exhausted — report IE instead of retrying forever.
+	// the retry budget is exhausted - report IE instead of retrying forever.
 	return a.grade(ctx, req, retried > 0 && retried >= maxRetry)
 }
 
