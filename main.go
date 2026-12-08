@@ -85,7 +85,17 @@ func main() {
 	go reportStatus(fwd)
 
 	// 4. Pull work.
+	redisOpt := asynq.RedisClientOpt{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB}
+	inspector := asynq.NewInspector(redisOpt)
 	agent := &Agent{child: child, abortWait: 30 * time.Second}
+	agent.lastErr = func(queue, id string) string {
+		info, err := inspector.GetTaskInfo(queue, id)
+		if err != nil {
+			log.Printf("task info %s: %v", id, err)
+			return ""
+		}
+		return info.LastErr
+	}
 	agent.post = func(p Packet) error {
 		err := fwd.Post(p)
 		if errors.Is(err, errUnauthorized) {
@@ -97,7 +107,7 @@ func main() {
 	queuesURL := strings.TrimRight(backendURL, "/") + "/internal/judge/queues"
 	puller := &Puller{
 		Agent: agent,
-		Redis: asynq.RedisClientOpt{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB},
+		Redis: redisOpt,
 		Fetch: func() ([]string, error) { return fetchQueues(fwd.Client, queuesURL, name, key) },
 		Every: 30 * time.Second,
 	}

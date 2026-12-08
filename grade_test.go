@@ -159,3 +159,19 @@ func TestGrade_NoChildFailsTheTask(t *testing.T) {
 	a := &Agent{child: NewChild("secret"), post: (&recorder{}).post}
 	assert.ErrorIs(t, a.grade(context.Background(), request, false), errNoChild)
 }
+
+func TestAborted_OnlyRetryAfterCancel(t *testing.T) {
+	last := "context canceled"
+	a := &Agent{lastErr: func(q, id string) string {
+		assert.Equal(t, "contest-1", q)
+		assert.Equal(t, "sub-7", id)
+		return last
+	}}
+	assert.True(t, a.aborted(1, "contest-1", "sub-7"))
+	assert.False(t, a.aborted(0, "contest-1", "sub-7"), "first attempt never looks")
+	last = "context deadline exceeded"
+	assert.False(t, a.aborted(1, "contest-1", "sub-7"), "timeout still retries")
+	last = ""
+	assert.False(t, a.aborted(2, "contest-1", "sub-7"))
+	assert.False(t, (&Agent{}).aborted(1, "q", "id"), "no inspector: grade as before")
+}

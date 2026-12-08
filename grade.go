@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,8 @@ type Agent struct {
 	stopping  atomic.Bool   // set on SIGTERM: asynq re-queues the task, so don't abort it
 	busy      atomic.Bool   // a task is in hand (the Puller waits for idle to switch queues)
 	abortWait time.Duration // how long to wait for tiervnoj to confirm an abort
+	// lastErr returns the task's last recorded failure ("" if unknown).
+	lastErr func(queue, taskID string) string
 }
 
 // ProcessTask implements asynq.Handler.
@@ -62,11 +65,28 @@ func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	}
 	retried, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
+	queue, _ := asynq.GetQueueName(ctx)
+	taskID, _ := asynq.GetTaskID(ctx)
+	if a.aborted(retried, queue, taskID) {
+		// The backend already marked the submission AB; don't regrade it.
+		log.Printf("task %s was aborted; not regrading", taskID)
+		return fmt.Errorf("submission aborted: %w", asynq.SkipRetry)
+	}
 	// A failed attempt is not necessarily a crash: asynq counts every handler
 	// error and lease expiry, so SIGTERM mid-grade, an errNoChild reconnect
 	// gap and a >5min backend outage all land here too. On the last attempt
 	// the retry budget is exhausted - report IE instead of retrying forever.
 	return a.grade(ctx, req, retried > 0 && retried >= maxRetry)
+}
+
+// aborted reports whether this attempt is asynq's retry of a task the backend
+// aborted. asynq counts Inspector.CancelProcessing as a failure and retries
+// the task (recording "context canceled"), whatever the handler returns; a
+// shutdown requeues instead and a timeout records "deadline exceeded", so a
+// cancel is the only source of that error. Without this check an aborted
+// submission was regraded and, aborted again, ended as IE.
+func (a *Agent) aborted(retried int, queue, taskID string) bool {
+	return retried > 0 && a.lastErr != nil && a.lastErr(queue, taskID) == context.Canceled.Error()
 }
 
 func (a *Agent) grade(ctx context.Context, req Packet, giveUp bool) error {
