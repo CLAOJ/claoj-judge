@@ -20,7 +20,8 @@ RUN mkdir /judge /problems; \
     /tmp/engine/patch; \
     python3 -m venv --prompt=DMOJ /env; \
     /env/bin/pip3 install --no-cache-dir -r /tmp/engine/requirements.txt; \
-    cd /judge; /env/bin/pip3 install --no-cache-dir --no-build-isolation --no-deps -e .; \
+    # Not for the CPU of the CI runner (the default): it dies with SIGILL on an older judge host.
+    cd /judge; DMOJ_TARGET_ARCH=$JUDGE_MARCH /env/bin/pip3 install --no-cache-dir --no-build-isolation --no-deps -e .; \
     mkdir -p /usr/lib/fpc; cp asset/Windows.pas /usr/lib/fpc/; fpc -Fe/dev/stderr -O2 /usr/lib/fpc/Windows.pas
 # Crates of the RUST executor, so a submission compiles without network.
 RUN mkdir -p /tmp/rust/src; cd /tmp/rust; \

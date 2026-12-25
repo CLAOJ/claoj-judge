@@ -82,6 +82,14 @@ jobs:
         run: docker build --build-arg "RUNTIMES=$RUNTIMES:${{ needs.runtimes.outputs.tag }}" -t "$IMAGE:sha-${GITHUB_SHA::7}" .
       - name: Every language compiles and runs in the sandbox
         run: docker run --rm --cap-add SYS_PTRACE --network none --entrypoint smoke-test "$IMAGE:sha-${GITHUB_SHA::7}"
+      # The runner's CPU is newer than the judge host's: emulate the host's, so
+      # code built for the runner fails here and not in production.
+      - name: Engine loads on the judge host's CPU
+        run: |
+          docker run --rm --entrypoint bash "$IMAGE:sha-${GITHUB_SHA::7}" -ec '
+            apt-get update -qq && apt-get install -qqy qemu-user >/dev/null
+            cd /judge
+            qemu-x86_64 -cpu Broadwell /env/bin/python3 -c "import dmoj.cptbox, dmoj.checkers, yaml; print(\"ok\")"'
       # Two of its cases download their input, so this one gets the network.
       - name: Engine test suite
         run: docker run --rm --cap-add SYS_PTRACE --entrypoint /judge/.docker/entry "$IMAGE:sha-${GITHUB_SHA::7}" test
