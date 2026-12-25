@@ -96,7 +96,7 @@ for ((i = 0; i < ${#services[@]}; i += BATCH)); do
     fi
     log "recreating ${batch[*]}"
     since=$(date -Is)
-    docker compose -f "$COMPOSE" up -d "${batch[@]}"
+    docker compose -f "$COMPOSE" up -d --no-deps "${batch[@]}"
     # Stop at a batch that does not come up: the rest keep grading on the old image.
     wait_ready "$since" "${batch[@]}" || exit 1
 done
