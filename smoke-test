@@ -1,0 +1,21 @@
+#!/bin/bash
+# Compile and run a program in every language inside the sandbox, as the judge
+# does when it starts. Fails if a language the site offers is missing.
+#   docker run --rm --cap-add SYS_PTRACE --entrypoint smoke-test IMAGE
+set -euo pipefail
+export DMOJ_IN_DOCKER=1 PYTHONUNBUFFERED=1 LANG=C.UTF-8 PYTHONIOENCODING=utf8 HOME=/home/judge
+cd /judge
+exec setpriv --reuid judge --regid judge --clear-groups /env/bin/python3 - <<'PY'
+import sys
+from dmoj import executors, judgeenv
+
+want = set(
+    'AWK C C11 CICPC CPP03 CPP11 CPP14 CPP17 CPP20 CPPICPC CPPTHEMIS GAS64 GO JAVA JAVA8 KOTLIN OUTPUT '
+    'PAS PASTHEMIS PERL PY2 PY3 PYPY PYPY3 RUST SCRATCH SED TEXT'.split()
+)
+sys.argv[1:] = ['testsuite']
+judgeenv.load_env(cli=True, testsuite=True)
+executors.load_executors()
+missing = want - set(executors.executors)
+sys.exit(f'missing: {" ".join(sorted(missing))}' if missing else 0)
+PY

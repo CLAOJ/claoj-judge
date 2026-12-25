@@ -1,0 +1,33 @@
+#!/bin/bash
+# The CLAOJ changes to the engine that are one line each. Every edit is checked:
+# an engine update that moves the line fails the build instead of dropping it.
+set -euo pipefail
+cd /judge
+edit() { # edit <file> <sed script> <text that must be there afterwards>
+    sed -i "$2" "$1"
+    grep -qF -- "$3" "$1" || { echo "engine/patch: $1 changed upstream" >&2; exit 1; }
+}
+
+# `python -m compileall` puts the submission directory on sys.path, so a problem
+# whose code is a stdlib module name (nt -> nt.py) runs the submission while
+# compiling and times out as CE. Drop that entry first. `-I` would do the same
+# but Python 2 and PyPy 2 share this command and don't have it.
+edit dmoj/executors/python_executor.py \
+    "s/'-m', 'compileall', '-q', self._dir\]/'-c', 'import sys; sys.path.pop(0); import compileall; sys.exit(not compileall.compile_dir(sys.argv[1], quiet=1))', self._dir]/" \
+    'sys.path.pop(0)'
+
+# Compile C and C++ for the CPU the headers were precompiled for (see
+# runtimes/Dockerfile), not for whichever CPU this happens to run on.
+edit dmoj/executors/c_like_executor.py \
+    "s/get(cls.arch, 'native')/get(cls.arch, os.environ.get('JUDGE_MARCH', 'native'))/" \
+    "'JUDGE_MARCH'"
+
+# The Scratch self-test downloaded its program from GitHub on every start, so a
+# judge that started without internet lost the language. It is in the source tree.
+edit dmoj/executors/SCRATCH.py \
+    "s#if problem_id == self.test_name or self.meta#if problem_id == self.test_name:\n            source_code = open('/judge/asset/scratch_test_program.sb3', 'rb').read()\n        elif self.meta#" \
+    '/judge/asset/scratch_test_program.sb3'
+
+# The entry script reinstalled the engine from PyPI on every start.
+sed -i '/pip3 install/d' .docker/entry
+! grep -q pip3 .docker/entry

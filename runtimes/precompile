@@ -1,0 +1,15 @@
+#!/bin/bash
+# Precompile the headers almost every C++ submission and checker includes. The
+# flags must be the ones dmoj/executors/CPP*.py compile with.
+set -euo pipefail
+flags="-Wall -DONLINE_JUDGE -O2 -fmax-errors=5 -march=$JUDGE_MARCH -s"
+g++ -std=c++17 $flags /usr/include/testlib.h
+
+h=$(find /usr/include -path '*/bits/stdc++.h' | head -1)
+mkdir -p "$h.gch"
+for v in 03 11 14 17 20; do
+    g++ -std=c++$v $flags -o "$h.gch/cpp$v" "$h" &
+done
+g++ -std=gnu++20 -O2 -s -static -o "$h.gch/cppicpc" "$h" &
+g++ -std=c++14 -pipe -O2 -s -static -DTHEMIS -o "$h.gch/cppthemis" "$h" &
+for p in $(jobs -p); do wait "$p"; done

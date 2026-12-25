@@ -1,0 +1,13 @@
+#!/bin/sh
+# use-snapshot <timestamp>: point apt at Debian as it was at that moment.
+set -eu
+s=http://snapshot.debian.org/archive
+rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
+cat > /etc/apt/sources.list.d/snapshot.list <<X
+deb [check-valid-until=no] $s/debian/$1 sid main
+deb [check-valid-until=no] $s/debian/$1 experimental main
+deb [check-valid-until=no] $s/debian/$1 bullseye main
+deb [check-valid-until=no] $s/debian-security/$1 bullseye-security main
+X
+echo 'Acquire::Retries "8";' > /etc/apt/apt.conf.d/80retries
+apt-get update

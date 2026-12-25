@@ -1,5 +1,5 @@
-# CLAOJ override of tiervnoj's dmoj/executors/GO.py (copied over it by
-# claoj-judge/Dockerfile). Only change: GOCACHE.
+# CLAOJ override of the engine's dmoj/executors/GO.py (copied over it by the
+# Dockerfile). Only change: GOCACHE.
 #
 # Upstream gives every compile a fresh, empty GOCACHE. Go >= 1.20 ships no
 # prebuilt standard library, so each compile rebuilt runtime/fmt/os/... from
