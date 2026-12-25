@@ -63,5 +63,5 @@ docker run --rm --cap-add SYS_PTRACE --entrypoint smoke-test claoj-judge
 
 ## License
 
-AGPL-3.0, like the engine it contains. testlib (`runtimes/testlib.h`) is by Mike
-Mirzayanov, in the VNOI-Admin version.
+AGPL-3.0, like the engine it contains. testlib (`runtimes/testlib*.h`) is by Mike
+Mirzayanov, in the [VNOI-Admin](https://github.com/VNOI-Admin/testlib) version.

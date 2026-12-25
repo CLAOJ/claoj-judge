@@ -48,7 +48,9 @@ RUN cd /tmp; \
 # "minimal": no docs, clippy or rustfmt.
 RUN runuser judge -c "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain ${RUST_VERSION}"
 
-ENV PATH="/opt/kotlin/bin:/opt/pypy2/bin:/opt/pypy3/bin:/home/judge/.cargo/bin:${PATH}"
+# The judge user owns .cargo/bin, so it comes last: root must never find a
+# system command there first.
+ENV PATH="/opt/kotlin/bin:/opt/pypy2/bin:/opt/pypy3/bin:${PATH}:/home/judge/.cargo/bin"
 
 # testlib and precompiled headers. GCC only uses a precompiled header when the
 # target CPU flags match exactly, so the CPU is named here instead of "native"
@@ -56,6 +58,6 @@ ENV PATH="/opt/kotlin/bin:/opt/pypy2/bin:/opt/pypy3/bin:/home/judge/.cargo/bin:$
 # C and C++ executors to use the same value.
 ARG JUDGE_MARCH=broadwell
 ENV JUDGE_MARCH=${JUDGE_MARCH}
-COPY testlib.h /usr/include/
+COPY testlib.h testlib_themis_cms.h /usr/include/
 COPY precompile /usr/local/sbin/
 RUN precompile

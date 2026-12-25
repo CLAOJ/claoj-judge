@@ -5,6 +5,12 @@ set -euo pipefail
 flags="-Wall -DONLINE_JUDGE -O2 -fmax-errors=5 -march=$JUDGE_MARCH -s"
 g++ -std=c++17 $flags /usr/include/testlib.h
 
+t=/usr/include/testlib_themis_cms.h
+mkdir -p $t.gch
+g++ -std=c++17 $flags -DTHEMIS $t -o $t.gch/themis
+g++ -std=c++17 $flags -DCMS $t -o $t.gch/cms
+g++ -std=c++17 $flags $t -o $t.gch/testlib
+
 h=$(find /usr/include -path '*/bits/stdc++.h' | head -1)
 mkdir -p "$h.gch"
 for v in 03 11 14 17 20; do
