@@ -54,7 +54,7 @@ wait_ready() {
     shift
     for svc in "$@"; do
         cid=$(docker compose -f "$COMPOSE" ps -q "$svc")
-        until docker logs --since "$since" "$cid" 2>&1 | grep -q '" ready$'; do
+        until docker logs --since "$since" "$cid" 2>&1 | grep '" ready$' >/dev/null; do
             if [ "$SECONDS" -ge "$end" ]; then
                 log "$svc not ready after ${READY_TIMEOUT:-600}s"
                 return 1

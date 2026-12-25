@@ -48,11 +48,13 @@ echo "ok judge-updater services"
 docker() {  # fake: compose ps -q <svc> -> cid; logs <cid> -> its log
     case "$1" in
         compose) echo "cid-${*: -1}" ;;
-        logs) [ "${*: -1}" = cid-v2_judge ] && echo '2026/12/02 00:00:00 judge "Vit" ready' ;;
+        # The agent keeps logging after it is ready: a reader that stops at the
+        # match breaks the pipe, which pipefail turns into "not ready".
+        logs) [ "${*: -1}" = cid-v2_judge ] && { echo '2026/12/02 00:00:00 judge "Vit" ready'; seq 100000; } ;;
     esac
 }
 sleep() { :; }
-READY_TIMEOUT=600 wait_ready now v2_judge || { echo "FAIL: ready judge not seen"; exit 1; }
+READY_TIMEOUT=2 wait_ready now v2_judge 2>/dev/null || { echo "FAIL: ready judge not seen"; exit 1; }
 SECONDS=0
 if READY_TIMEOUT=0 wait_ready now v2_judge2 2>/dev/null; then echo "FAIL: never-ready judge reported ready"; exit 1; fi
 echo "ok judge-updater wait_ready"
