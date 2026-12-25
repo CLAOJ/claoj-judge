@@ -1,0 +1,28 @@
+# Judges on another server. Next to this file, a .env (chmod 600) with:
+#   GATEWAY=100.x.y.z            Tailscale address of the main host
+#   JUDGE_PREFIX=lab             unique for this server; judges become lab-1, lab-2...
+#   JUDGE_ENROLL_KEY=...         the backend's
+#   JUDGE_REDIS_PASSWORD=...     of the Redis user "judge"
+# Start: docker compose up -d --scale judge=4
+# Update: docker compose pull && docker compose up -d --scale judge=4
+name: claoj-judge
+services:
+  judge:
+    image: ghcr.io/claoj/claoj-judge:latest
+    restart: unless-stopped
+    cap_add: [SYS_PTRACE]
+    stop_grace_period: 30s
+    environment:
+      REDIS_ADDR: ${GATEWAY:?}:6379
+      REDIS_USERNAME: judge
+      REDIS_PASSWORD: ${JUDGE_REDIS_PASSWORD:?}
+      REDIS_DB: "2"
+      BACKEND_URL: http://${GATEWAY:?}:8081
+      JUDGE_NAME: ${JUDGE_PREFIX:?}-{n}
+      JUDGE_ENROLL_KEY: ${JUDGE_ENROLL_KEY:?}
+      PROBLEM_CACHE_GB: ${PROBLEM_CACHE_GB:-10}
+    volumes: [problems:/problems]
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+volumes:
+  problems:

@@ -31,6 +31,9 @@ type Agent struct {
 	abortWait time.Duration // how long to wait for tiervnoj to confirm an abort
 	// lastErr returns the task's last recorded failure ("" if unknown).
 	lastErr func(queue, taskID string) string
+	// enrollKey verifies tasks queued before this judge had a row ("" if unused).
+	enrollKey string
+	problems  *ProblemCache // nil: every problem is mounted
 }
 
 // ProcessTask implements asynq.Handler.
@@ -47,13 +50,18 @@ func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	if err := json.Unmarshal(t.Payload(), &env); err != nil {
 		return fmt.Errorf("bad judge task payload: %v: %w", err, asynq.SkipRetry)
 	}
-	m := hmac.New(sha256.New, []byte(a.child.key))
-	m.Write(env.Packet)
-	want := m.Sum(nil)
 	signed := false
-	for _, s := range env.Sigs {
-		if sig, err := hex.DecodeString(s); err == nil && hmac.Equal(sig, want) {
-			signed = true
+	for _, key := range []string{a.child.key, a.enrollKey} {
+		if key == "" {
+			continue
+		}
+		m := hmac.New(sha256.New, []byte(key))
+		m.Write(env.Packet)
+		want := m.Sum(nil)
+		for _, s := range env.Sigs {
+			if sig, err := hex.DecodeString(s); err == nil && hmac.Equal(sig, want) {
+				signed = true
+			}
 		}
 	}
 	if !signed {
@@ -76,7 +84,14 @@ func (a *Agent) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	// error and lease expiry, so SIGTERM mid-grade, an errNoChild reconnect
 	// gap and a >5min backend outage all land here too. On the last attempt
 	// the retry budget is exhausted - report IE instead of retrying forever.
-	return a.grade(ctx, req, retried > 0 && retried >= maxRetry)
+	giveUp := retried > 0 && retried >= maxRetry
+	if a.problems != nil && !giveUp {
+		code, _ := req["problem-id"].(string)
+		if err := a.problems.Ensure(ctx, code); err != nil {
+			return err
+		}
+	}
+	return a.grade(ctx, req, giveUp)
 }
 
 // aborted reports whether this attempt is asynq's retry of a task the backend

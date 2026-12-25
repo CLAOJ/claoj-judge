@@ -24,8 +24,22 @@ import (
 func main() {
 	redisAddr := mustEnv("REDIS_ADDR")
 	backendURL := mustEnv("BACKEND_URL")
-	name := mustEnv("JUDGE_NAME")
-	key := mustEnv("JUDGE_KEY")
+	name, err := expandName(mustEnv("JUDGE_NAME"), "/problems")
+	if err != nil {
+		log.Fatal(err)
+	}
+	internal := strings.TrimRight(backendURL, "/") + "/internal/judge/"
+	client := &http.Client{Timeout: 30 * time.Second}
+	enrollKey := os.Getenv("JUDGE_ENROLL_KEY")
+	var key string
+	if enrollKey != "" {
+		key = enrolledKey(enrollKey, name)
+		if err := register(client, internal+"register", name, key, 5*time.Minute, 3*time.Second); err != nil {
+			log.Fatalf("register: %v", err)
+		}
+	} else {
+		key = mustEnv("JUDGE_KEY")
+	}
 	redisDB, err := strconv.Atoi(env("REDIS_DB", "0"))
 	if err != nil {
 		log.Fatalf("REDIS_DB: %v", err)
@@ -39,10 +53,10 @@ func main() {
 	// reconnect reports it again, which is what keeps the backend's
 	// delete-then-insert honest after a reconnect.
 	fwd := &Forwarder{
-		URL:     strings.TrimRight(backendURL, "/") + "/internal/judge/event",
+		URL:     internal + "event",
 		Name:    name,
 		Key:     key,
-		Client:  &http.Client{Timeout: 30 * time.Second},
+		Client:  client,
 		MaxWait: 5 * time.Minute,
 		Backoff: 500 * time.Millisecond,
 	}
@@ -61,12 +75,16 @@ func main() {
 
 	// 2. Spawn tiervnoj; if it dies, die with it so the orchestrator restarts us.
 	cmd := exec.Command(env("TIERVNOJ_ENTRY", "/judge/.docker/entry"), "run",
-		"-p", port, "-c", env("JUDGE_YML", "/problems/judge.yml"), "--no-watchdog",
+		"-p", port, "-c", env("JUDGE_YML", "/judge/judge.yml"), "--no-watchdog",
+		// The scan at start finds no problem root while a cached /problems is
+		// still empty, and the agent has no use for the list of problems.
+		"--skip-first-scan",
 		// OBJC: the image has gcc but no gnustep, so it can only fail its
 		// self-test; no language uses it.
 		"--exclude-executors", env("EXCLUDE_EXECUTORS", "OBJC"),
 		"127.0.0.1", name, key)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Env = withoutSecrets(os.Environ())
 	if err := cmd.Start(); err != nil {
 		log.Fatalf("start tiervnoj: %v", err)
 	}
@@ -85,9 +103,21 @@ func main() {
 	go reportStatus(fwd)
 
 	// 4. Pull work.
-	redisOpt := asynq.RedisClientOpt{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB}
+	redisOpt := asynq.RedisClientOpt{Addr: redisAddr, Username: os.Getenv("REDIS_USERNAME"), Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB}
 	inspector := asynq.NewInspector(redisOpt)
-	agent := &Agent{child: child, abortWait: 30 * time.Second}
+	agent := &Agent{child: child, abortWait: 30 * time.Second, enrollKey: enrollKey}
+	if gb := os.Getenv("PROBLEM_CACHE_GB"); gb != "" {
+		n, err := strconv.ParseFloat(gb, 64)
+		if err != nil || n <= 0 {
+			log.Fatalf("PROBLEM_CACHE_GB: %q is not a size", gb)
+		}
+		agent.problems = &ProblemCache{
+			Dir: "/problems", MaxBytes: int64(n * 1e9), URL: internal + "problem/", Name: name, Key: key,
+			// No overall timeout: a problem can be hundreds of MB. The task's context ends it.
+			Client:  &http.Client{},
+			MaxWait: 5 * time.Minute, Backoff: 3 * time.Second,
+		}
+	}
 	agent.lastErr = func(queue, id string) string {
 		info, err := inspector.GetTaskInfo(queue, id)
 		if err != nil {
@@ -104,11 +134,10 @@ func main() {
 		return err
 	}
 
-	queuesURL := strings.TrimRight(backendURL, "/") + "/internal/judge/queues"
 	puller := &Puller{
 		Agent: agent,
 		Redis: redisOpt,
-		Fetch: func() ([]string, error) { return fetchQueues(fwd.Client, queuesURL, name, key) },
+		Fetch: func() ([]string, error) { return fetchQueues(client, internal+"queues", name, key) },
 		Every: 30 * time.Second,
 	}
 	stop := make(chan struct{})

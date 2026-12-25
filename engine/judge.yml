@@ -1,0 +1,3 @@
+# The name and key come from the agent.
+problem_storage_globs:
+  - /problems/*

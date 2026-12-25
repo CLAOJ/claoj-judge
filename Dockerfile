@@ -34,6 +34,7 @@ RUN mkdir -p /tmp/rust/src; cd /tmp/rust; \
 RUN set +u; HOME=~judge; . ~judge/.profile; \
     runuser -u judge -w PATH -- /env/bin/dmoj-autoconf -V > /judge-runtime-paths.yml; \
     echo '  crt_x86_in_lib32: true' >> /judge-runtime-paths.yml
+COPY engine/judge.yml /judge/judge.yml
 COPY smoke-test /usr/local/bin/
 COPY --from=agent /claoj-judge /usr/local/bin/claoj-judge
 # Runs as root: the engine's entry script drops to the judge user itself.
