@@ -33,9 +33,13 @@ key by hand and without copying the whole test data (16 GB, of which about 4 GB 
 
 ## Limits
 
-- The enroll key is a master key for judges. Whoever has it can enroll and post results. Rotating it
-  changes every derived key: delete the old rows (or update `auth_key`) before restarting the judges.
-- Removing a judge: stop it, then delete it on the admin page. To shut one out, disable it.
+- **Put the enroll key only on servers you control.** Whoever has it can derive every enrolled judge's
+  key, sign tasks and enroll again after being deleted. For a judge on someone else's machine, create it
+  on the admin page and give that machine only its `JUDGE_KEY`: that can be revoked by itself.
+- Any judge can download the data of any problem, as it could before from the mounted folder.
+- Removing a judge: stop it, then delete it on the admin page. If its server was broken into, rotate the
+  enroll key and the Redis password, and delete the judges that server had. Rotating changes every
+  derived key: set the new `auth_key` of the other judges (or delete their rows) and restart them.
 - The image needs an x86-64 CPU with AVX2 (Intel from 2014, AMD from 2017).
 - Another CPU gives other running times. Use machines of similar speed for one contest.
 - The first submission to a large problem waits for its download (largest today: 730 MB).
