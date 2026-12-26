@@ -75,6 +75,7 @@ func (p *Puller) start(queues []string) {
 		Queues:          queuePriorities(queues),
 		StrictPriority:  true,
 		ShutdownTimeout: 25 * time.Second, // keep the container stop grace period above this
+		IsFailure:       countsAsFailure,
 		RetryDelayFunc:  func(int, error, *asynq.Task) time.Duration { return time.Second },
 	})
 	if err := srv.Start(p.Agent); err != nil {
@@ -98,7 +99,6 @@ func (p *Puller) Run(stop <-chan struct{}) {
 	for {
 		select {
 		case <-stop:
-			p.Agent.stopping.Store(true)
 			if p.srv != nil {
 				p.srv.Shutdown()
 			}
@@ -117,11 +117,7 @@ func (p *Puller) Run(stop <-chan struct{}) {
 				for p.Agent.busy.Load() {
 					time.Sleep(time.Second)
 				}
-				// A task dequeued just before Stop is cancelled by Shutdown;
-				// stopping makes that a re-queue, not an abort.
-				p.Agent.stopping.Store(true)
-				p.srv.Shutdown()
-				p.Agent.stopping.Store(false)
+				p.srv.Shutdown() // re-queues a task dequeued just before Stop
 			}
 			p.start(next)
 		}

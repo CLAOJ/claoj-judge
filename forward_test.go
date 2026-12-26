@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +30,7 @@ func TestForwarder_SendsBasicAuthAndBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	require.NoError(t, newForwarder(srv.URL).Post(Packet{"name": "grading-end", "submission-id": float64(7)}))
+	require.NoError(t, newForwarder(srv.URL).Post(context.Background(), Packet{"name": "grading-end", "submission-id": float64(7)}))
 	assert.Equal(t, "grading-end", got.Name())
 }
 
@@ -44,7 +45,7 @@ func TestForwarder_RetriesServerErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	require.NoError(t, newForwarder(srv.URL).Post(Packet{"name": "grading-begin"}))
+	require.NoError(t, newForwarder(srv.URL).Post(context.Background(), Packet{"name": "grading-begin"}))
 	assert.Equal(t, int32(3), calls.Load())
 }
 
@@ -54,7 +55,7 @@ func TestForwarder_UnauthorizedIsFatal(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	assert.ErrorIs(t, newForwarder(srv.URL).Post(Packet{"name": "grading-begin"}), errUnauthorized)
+	assert.ErrorIs(t, newForwarder(srv.URL).Post(context.Background(), Packet{"name": "grading-begin"}), errUnauthorized)
 }
 
 func TestForwarder_BadRequestIsDroppedNotRetried(t *testing.T) {
@@ -65,7 +66,7 @@ func TestForwarder_BadRequestIsDroppedNotRetried(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	assert.NoError(t, newForwarder(srv.URL).Post(Packet{"name": "grading-begin"}))
+	assert.NoError(t, newForwarder(srv.URL).Post(context.Background(), Packet{"name": "grading-begin"}))
 	assert.Equal(t, int32(1), calls.Load())
 }
 
@@ -78,7 +79,7 @@ func TestForwarder_GivesUpAfterMaxWait(t *testing.T) {
 	f := newForwarder(srv.URL)
 	f.MaxWait = 30 * time.Millisecond
 	start := time.Now()
-	assert.Error(t, f.Post(Packet{"name": "grading-begin"}))
+	assert.ErrorIs(t, f.Post(context.Background(), Packet{"name": "grading-begin"}), errUnreachable)
 	assert.Less(t, time.Since(start), time.Second)
 }
 
@@ -90,6 +91,19 @@ func TestForwarder_RecordsRTT(t *testing.T) {
 
 	f := newForwarder(srv.URL)
 	assert.Zero(t, f.RTT())
-	require.NoError(t, f.Post(Packet{"name": "judge-status", "ping": float64(0)}))
+	require.NoError(t, f.Post(context.Background(), Packet{"name": "judge-status", "ping": float64(0)}))
 	assert.Positive(t, f.RTT())
+}
+
+func TestForwarder_StopsWhenTheTaskIsLost(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	f := newForwarder(srv.URL)
+	f.MaxWait = time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	assert.ErrorIs(t, f.Post(ctx, Packet{"name": "grading-end"}), context.DeadlineExceeded)
 }

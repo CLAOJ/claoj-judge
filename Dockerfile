@@ -17,6 +17,7 @@ RUN mkdir /judge /problems; \
     curl -fsSL "https://github.com/VNOI-Admin/judge-server/archive/${ENGINE_COMMIT}.tar.gz" | tar xz -C /judge --strip-components=1; \
     # GO executor with a shared, prebuilt std cache (see engine/GO.py).
     cp /tmp/engine/GO.py /judge/dmoj/executors/GO.py; \
+    cp /tmp/engine/checker_guard.py /judge/dmoj/utils/; \
     /tmp/engine/patch; \
     python3 -m venv --prompt=DMOJ /env; \
     /env/bin/pip3 install --no-cache-dir -r /tmp/engine/requirements.txt; \

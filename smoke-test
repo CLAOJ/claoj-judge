@@ -17,5 +17,21 @@ sys.argv[1:] = ['testsuite']
 judgeenv.load_env(cli=True, testsuite=True)
 executors.load_executors()
 missing = want - set(executors.executors)
-sys.exit(f'missing: {" ".join(sorted(missing))}' if missing else 0)
+if missing:
+    sys.exit(f'missing: {" ".join(sorted(missing))}')
+
+# A slow or memory-hungry checker is stopped (engine/checker_guard.py).
+from functools import partial
+from types import SimpleNamespace
+
+from dmoj.error import InternalError
+from dmoj.utils import checker_guard
+
+assert checker_guard.run(SimpleNamespace(), partial(lambda: True)) is True
+for bad, error in (lambda: bytearray(5 << 30), MemoryError), (lambda: True, InternalError):
+    try:
+        checker_guard.run(SimpleNamespace(checker_seconds=checker_guard.TOTAL_SECONDS if error is InternalError else 0), partial(bad))
+    except error:
+        continue
+    sys.exit(f'checker guard: no {error.__name__}')
 PY

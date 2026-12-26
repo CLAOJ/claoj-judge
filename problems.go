@@ -81,7 +81,7 @@ func (c *ProblemCache) sync(ctx context.Context, code string) error {
 	start := time.Now()
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errUnreachable, err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
@@ -93,6 +93,9 @@ func (c *ProblemCache) sync(ctx context.Context, code string) error {
 		return errUnauthorized
 	case http.StatusOK:
 	default:
+		if unreachable(resp.StatusCode) {
+			return fmt.Errorf("%w: status %d", errUnreachable, resp.StatusCode)
+		}
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 

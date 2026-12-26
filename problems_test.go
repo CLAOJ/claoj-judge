@@ -213,10 +213,11 @@ func TestProcessTask_FetchesProblemFirst(t *testing.T) {
 	go func() {
 		expectPacket(t, judge, "submission-request")
 		assert.Equal(t, "x", c.read("aplusb/init.yml"))
+		writePacket(judge, ack)
 		writePacket(judge, Packet{"name": "grading-end", "submission-id": 7})
 	}()
 	require.NoError(t, a.ProcessTask(context.Background(), asynq.NewTask("judge_submission", envelope(t, "enroll", request, false))))
-	assert.Equal(t, []string{"grading-end"}, rec.names())
+	assert.Equal(t, []string{"submission-acknowledged", "grading-end"}, rec.names())
 
 	s.fail = 1 << 30 // unreachable: an error, so that asynq retries it
 	assert.Error(t, a.ProcessTask(context.Background(), asynq.NewTask("judge_submission", envelope(t, "enroll", request, false))))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +13,19 @@ import (
 	"time"
 )
 
-var errUnauthorized = errors.New("backend rejected judge credentials")
+var (
+	errUnauthorized = errors.New("backend rejected judge credentials")
+	// errUnreachable: the backend is down or restarting. Not the submission's
+	// fault, so it does not use up the task's retries (countsAsFailure).
+	errUnreachable = errors.New("backend unreachable")
+)
+
+// unreachable reports whether no backend answered: a network error (status 0)
+// or the gateway in front of remote judges saying so.
+func unreachable(status int) bool {
+	return status == 0 || status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
 
 // Forwarder POSTs judge packets to the backend's /internal/judge/event.
 // Callers send one packet at a time and wait, which keeps per-submission
@@ -33,8 +46,9 @@ type Forwarder struct {
 func (f *Forwarder) RTT() time.Duration { return time.Duration(f.rtt.Load()) }
 
 // Post delivers p, retrying network errors and 5xx. 401/403 return
-// errUnauthorized; 400 (malformed packet) is logged and dropped.
-func (f *Forwarder) Post(p Packet) error {
+// errUnauthorized; 400 (malformed packet) is logged and dropped. It stops when
+// ctx ends: a judge that lost its task must not report on it later.
+func (f *Forwarder) Post(ctx context.Context, p Packet) error {
 	body, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -42,7 +56,7 @@ func (f *Forwarder) Post(p Packet) error {
 	deadline := time.Now().Add(f.MaxWait)
 	wait := f.Backoff
 	for {
-		status, err := f.postOnce(body)
+		status, err := f.postOnce(ctx, body)
 		switch {
 		case err == nil && status < 300:
 			return nil
@@ -52,18 +66,28 @@ func (f *Forwarder) Post(p Packet) error {
 			log.Printf("forward: backend rejected %q as malformed; dropping it", p.Name())
 			return nil
 		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if time.Now().Add(wait).After(deadline) {
+			if unreachable(status) {
+				return fmt.Errorf("forward %q: giving up: status %d, err %v: %w", p.Name(), status, err, errUnreachable)
+			}
 			return fmt.Errorf("forward %q: giving up: status %d, err %v", p.Name(), status, err)
 		}
-		time.Sleep(wait)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
 		if wait *= 2; wait > 10*time.Second {
 			wait = 10 * time.Second
 		}
 	}
 }
 
-func (f *Forwarder) postOnce(body []byte) (int, error) {
-	req, err := http.NewRequest(http.MethodPost, f.URL, bytes.NewReader(body))
+func (f *Forwarder) postOnce(ctx context.Context, body []byte) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.URL, bytes.NewReader(body))
 	if err != nil {
 		return 0, err
 	}

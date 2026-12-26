@@ -31,3 +31,13 @@ edit dmoj/executors/SCRATCH.py \
 # The entry script reinstalled the engine from PyPI on every start.
 sed -i '/pip3 install/d' .docker/entry
 ! grep -q pip3 .docker/entry
+
+# A checker that hangs, is slow or eats memory must not hold the judge (see
+# checker_guard.py, copied by the Dockerfile). Imported late: it imports bridged.
+edit dmoj/graders/standard.py \
+    's/check = checker($/from dmoj.utils import checker_guard\n\n                check = checker_guard.run(\n                    self,\n                    checker,/' \
+    'check = checker_guard.run('
+edit dmoj/checkers/bridged.py \
+    's/^\( *\)\(.*\)= process\.communicate(/\1from dmoj.utils import checker_guard\n\n\1\2= checker_guard.communicate(process, /' \
+    'checker_guard.communicate(process, '
+! grep -q 'process\.communicate(' dmoj/checkers/bridged.py

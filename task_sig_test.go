@@ -53,8 +53,9 @@ func TestProcessTask_RequiresBackendSignature(t *testing.T) {
 
 	go func() {
 		expectPacket(t, judge, "submission-request")
+		writePacket(judge, ack)
 		writePacket(judge, Packet{"name": "grading-end", "submission-id": 7})
 	}()
 	require.NoError(t, a.ProcessTask(ctx, asynq.NewTask("judge_submission", envelope(t, "secret", request, false))))
-	assert.Equal(t, []string{"grading-end"}, rec.names())
+	assert.Equal(t, []string{"submission-acknowledged", "grading-end"}, rec.names())
 }

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net"
@@ -62,7 +63,7 @@ func main() {
 	}
 	child := NewChild(key)
 	child.onRuntimes = func(p Packet) {
-		if err := fwd.Post(p); err != nil {
+		if err := fwd.Post(context.Background(), p); err != nil {
 			log.Printf("judge-runtimes: %v", err)
 		}
 	}
@@ -126,8 +127,8 @@ func main() {
 		}
 		return info.LastErr
 	}
-	agent.post = func(p Packet) error {
-		err := fwd.Post(p)
+	agent.post = func(ctx context.Context, p Packet) error {
+		err := fwd.Post(ctx, p)
 		if errors.Is(err, errUnauthorized) {
 			log.Fatalf("backend rejected judge %q: JUDGE_NAME/JUDGE_KEY must match a judge_judge row", name)
 		}
@@ -166,7 +167,7 @@ func reportStatus(f *Forwarder) {
 		if load, ok := hostLoad(); ok {
 			pkt["load"] = load
 		}
-		if err := f.Post(pkt); err != nil {
+		if err := f.Post(context.Background(), pkt); err != nil {
 			log.Printf("judge-status: %v", err)
 		}
 	}
